@@ -1,6 +1,6 @@
 # Robot YouTube : relève les vues et les abonnés toutes les 10 minutes (dans le cloud de GitHub).
 # Nécessite le secret YT_API_KEY (Settings > Secrets and variables > Actions).
-# TikTok bloque les serveurs de GitHub : TikTok est relevé par le robot installé sur ton PC (tiktok.yml).
+# TikTok est relevé à part par tiktok.yml, aussi dans le cloud.
 name: Stats en direct
 
 on:

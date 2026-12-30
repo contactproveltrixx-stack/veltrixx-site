@@ -1,0 +1,37 @@
+# Relevé TikTok complet, sur ton PC (runner « self-hosted »), seulement quand tu le lances : Actions > ce robot > Run workflow, PC allumé.
+# Il remet à jour toutes les vidéos, y compris les anciennes. Le relevé automatique se fait sans PC (tiktok.yml).
+name: Stats TikTok (PC, à la main)
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stats-tiktok
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: self-hosted
+    timeout-minutes: 15
+    # Windows bloque les scripts PowerShell par défaut (npm.ps1) : on passe par l'invite de commandes.
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Préparer le navigateur
+        run: npm install --no-save --no-audit --no-fund playwright@1.48.2
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      - name: Relever les chiffres TikTok
+        run: node scripts/update-stats.mjs tiktok-pc
+      - name: Enregistrer s'il y a du nouveau
+        run: node scripts/save-stats.mjs tiktok
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
