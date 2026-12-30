@@ -18,7 +18,7 @@
 Ensuite le robot tourne tout seul toutes les 10 minutes (GitHub peut parfois décaler de quelques minutes).
 Il ajoute un point au graphique seulement quand un chiffre a changé.
 YouTube : vues de toutes les vidéos publiées depuis ton arrivée (Werex 28/03, Akiira et SkyJump 11/06, Leo 12/08) + abonnés.
-TikTok : le robot ouvre les profils publics d'Akiira, Werex et SkyJump dans un navigateur et additionne les vues des vidéos publiées depuis ces mêmes dates.
+TikTok : le robot « Stats TikTok » lit, sans PC, les abonnés, les J'aime et les 12 dernières vidéos d'Akiira, Werex et SkyJump, et additionne les vues des vidéos publiées depuis ces mêmes dates.
 Si TikTok bloque une visite, le site garde simplement les derniers chiffres connus.
 Pour changer une date ou une chaîne suivie : Paramètres du site → Statistiques en direct.
 

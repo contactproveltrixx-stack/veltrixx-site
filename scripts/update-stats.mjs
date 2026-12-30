@@ -35,7 +35,9 @@ const SEED = new URL('../assets/stats-seed.js', import.meta.url);
 const MAX_LIVE = 6000;
 
 // node scripts/update-stats.mjs youtube  -> seulement YouTube (robot GitHub, dans le cloud)
-// node scripts/update-stats.mjs tiktok   -> seulement TikTok (robot installé sur le PC : TikTok bloque les serveurs)
+// node scripts/update-stats.mjs tiktok   -> seulement TikTok, sans PC ni navigateur (robot GitHub, dans le cloud) :
+//                                          abonnés, J'aime et vues des 12 dernières vidéos ; les plus anciennes gardent leur dernier chiffre connu
+// node scripts/update-stats.mjs tiktok-pc -> relevé complet dans Chrome, sur le PC, lancé à la main
 const ONLY = process.argv[2] || 'all';
 // Journal lisible après coup (sur le PC : C:\actions-runner\_work\veltrixx-site\veltrixx-site\robot.log)
 {
@@ -64,7 +66,7 @@ async function yt(path) {
   if (!res.ok) throw new Error(j.error?.message || res.status);
   return j;
 }
-if (ONLY === 'tiktok') console.log('YouTube : ignoré (robot TikTok).');
+if (ONLY.startsWith('tiktok')) console.log('YouTube : ignoré (robot TikTok).');
 else if (!key) console.log('YT_API_KEY absent : YouTube ignoré.');
 else {
   try {
@@ -181,6 +183,35 @@ async function tiktokAll() {
   await browser.close();
   return out;
 }
+// Sans PC : la vitrine que TikTok fournit aux autres sites. Une demande par compte, espacées, sans connexion.
+async function tiktokVitrine() {
+  const out = {}; let rates = 0;
+  // Ordre tiré au sort : si TikTok fait patienter, ce n'est pas toujours le même compte.
+  const comptes = Object.entries(TIKTOK).map(c => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  for (const [name, user] of comptes) {
+    try {
+      let html = '';
+      for (let essai = 1; essai <= 3 && !html; essai++) {
+        const res = await fetch('https://www.tiktok.com/embed/@' + encodeURIComponent(user), { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VeltrixxStats)', 'Accept-Language': 'fr' }, signal: AbortSignal.timeout(25000) });
+        if (res.ok) html = await res.text();
+        else if (essai < 3) { console.log('TikTok @' + user + ' : réponse ' + res.status + ', nouvel essai…'); await new Promise(r => setTimeout(r, essai * 20000)); }
+        else throw new Error('réponse ' + res.status);
+      }
+      const bloc = /<script[^>]*id="__FRONTITY_CONNECT_STATE__"[^>]*>(.*?)<\/script>/s.exec(html);
+      const d = bloc && Object.values(JSON.parse(bloc[1]).source?.data || {}).find(x => x?.userInfo);
+      if (!d) throw new Error('vitrine illisible');
+      const cutoff = ts(SINCE.tiktok[name]), u = d.userInfo;
+      // Le numéro d'une vidéo TikTok contient sa date de publication.
+      const list = (d.videoList || []).filter(v => /^\d{5,25}$/.test(v.id)).map(v => [Number(BigInt(v.id) >> 32n), Number(v.playCount) || 0]).filter(x => x[0] >= cutoff && x[1] > 0).sort((a, b) => a[0] - b[0]);
+      const profile = Number(u.followerCount) > 0 ? { followers: Number(u.followerCount), likes: Number(u.heartCount) || 0 } : null;
+      console.log('TikTok @' + user + ' :', list.length, 'vidéos lues', profile ? '| abonnés ' + profile.followers + ' | J\'aime ' + profile.likes : '| profil illisible');
+      if (list.length || profile) out[name] = { list, profile };
+    } catch (e) { rates++; console.log('TikTok @' + user + ' :', e.message); }
+    await new Promise(r => setTimeout(r, 4000));
+  }
+  if (rates) console.log(rates + ' compte(s) non relevé(s) : le site garde leurs derniers chiffres.');
+  return out;
+}
 // Fusionne deux listes [date de publication, vues] : même vidéo = même date à une minute près.
 function mergeVideos(oldList, fresh) {
   const out = oldList.map(x => [x[0], x[1]]);
@@ -190,7 +221,7 @@ function mergeVideos(oldList, fresh) {
   }
   return out.sort((a, b) => a[0] - b[0]);
 }
-const tk = ONLY === 'youtube' ? (console.log('TikTok : ignoré (robot YouTube).'), null) : await tiktokAll().catch(e => { console.log('TikTok : erreur', e.stack || e.message); return null; });
+const tk = ONLY === 'youtube' ? (console.log('TikTok : ignoré (robot YouTube).'), null) : await (ONLY === 'tiktok-pc' ? tiktokAll() : tiktokVitrine()).catch(e => { console.log('TikTok : erreur', e.stack || e.message); return null; });
 if (tk && Object.keys(tk).length) {
   const last = stats.tiktok.live.at(-1) || { views: {}, followers: {}, likes: {} };
   const views = { ...last.views }, followers = { ...last.followers }, likes = { ...last.likes };
@@ -202,7 +233,7 @@ if (tk && Object.keys(tk).length) {
       stats.tiktok.videos[name] = merged;
       views[name] = merged.reduce((a, x) => a + x[1], 0);
     }
-    if (r.profile) { followers[name] = r.profile.followers; likes[name] = r.profile.likes; }
+    if (r.profile) { followers[name] = r.profile.followers; if (r.profile.likes) likes[name] = r.profile.likes; }
   }
   if (!same(last.views, views) || !same(last.followers, followers) || !same(last.likes, likes)) {
     stats.tiktok.live.push({ t: now, views, followers, likes });
